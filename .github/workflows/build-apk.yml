@@ -1,6 +1,6 @@
 name: Build Android APK
 
-# Builds the debug APK with Buildozer/python-for-android on every push to main
+# Builds the release APK with Buildozer/python-for-android on every push to main
 # and on pull requests, and uploads it as a downloadable artifact. This is where
 # the real Android SDK/NDK toolchain download + compile happens (GitHub's
 # runners can reach dl.google.com / Gradle, unlike a sandboxed dev shell).
@@ -71,9 +71,9 @@ jobs:
           print("buildozer.spec OK, title:", c.get("app", "title"))
           PY
 
-      - name: Build debug APK
+      - name: Build release APK
         run: |
-          yes | buildozer -v android debug
+          yes | buildozer -v android release
 
       - name: Check launcher icon aliases in the APK (informational)
         continue-on-error: true
@@ -94,7 +94,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bayanpro-debug-apk
+          name: bayanpro-release-apk
           path: ${{ steps.find_apk.outputs.apk_path }}
           if-no-files-found: error
 
