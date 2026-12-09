@@ -78,6 +78,7 @@ android.enable_androidx = True
 
 # Build a directly installable APK for distribution outside Google Play.
 android.release_artifact = apk
+android.debug_artifact = apk
 
 # (bool) Allow backup (Android auto-backup of app data, incl. the JSON store + exports)
 android.allow_backup = False

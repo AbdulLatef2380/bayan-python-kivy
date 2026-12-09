@@ -31,6 +31,7 @@ import os
 import random
 import re
 import time as _time
+import tempfile
 
 from kivy.config import Config
 Config.set("kivy", "exit_on_escape", "0")      # Esc / Back are handled by the app itself
@@ -1601,10 +1602,11 @@ class CalculatorApp(App):
 
     def save(self):
         try:
-            with open(self.store_path, "w", encoding="utf-8") as f:
-                json.dump(self.snapshot(), f, ensure_ascii=False)
+            _atomic_json_write(self.store_path, self.snapshot())
         except Exception:
-            pass
+            # Keep autosave failures from crashing the UI; retain a diagnostic for logs.
+            import traceback
+            traceback.print_exc()
 
     def after_data_change(self, full=False):
         """Bring the running UI in line after data was erased or restored from a backup."""
@@ -3214,6 +3216,51 @@ def tally(since=None):
     return t
 
 
+def _atomic_json_write(path, data):
+    """Write JSON beside its target and atomically replace it after fsync."""
+    directory = os.path.dirname(os.path.abspath(path))
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(prefix=".bayan-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def _validated_backup(data):
+    """Normalize old backup shapes and reject malformed book collections."""
+    if not isinstance(data, dict):
+        raise ValueError("Invalid backup file")
+    if "books" not in data and "accounts" in data and "entries" in data:
+        data = {"books": data}
+    books = data.get("books")
+    if not isinstance(books, dict):
+        raise ValueError("Invalid backup file")
+    if not isinstance(books.get("accounts"), list) or not isinstance(books.get("entries"), list):
+        raise ValueError("Invalid backup file")
+    for key in ("debts", "invoices", "bank_notices", "receipts"):
+        if key in books and not isinstance(books[key], list):
+            raise ValueError("Invalid backup file")
+    if "fx_rates" in books and not isinstance(books["fx_rates"], dict):
+        raise ValueError("Invalid backup file")
+    return data
+
+
+def _spreadsheet_safe(value):
+    """Prefix spreadsheet formula-leading text to prevent formula injection."""
+    if isinstance(value, str) and value.lstrip("\t\r\n ").startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
 def validate_entry(date, desc, raw_lines):
     """raw_lines: [(code|None, debit, credit)] -> entry dict (not yet stored)."""
     try:
@@ -4330,7 +4377,7 @@ def export_csv_file(app, prefix, headers, rows):
         if headers:
             w.writerow(headers)
         for row in rows:
-            w.writerow(row)
+            w.writerow([_spreadsheet_safe(value) for value in row])
     return path, fn
 
 
@@ -5731,7 +5778,7 @@ def export_xlsx_file(app, prefix, title, headers, rows):
             r_idx += 1
         for rw in rows:
             for ci, val in enumerate(rw, 1):
-                c = ws.cell(r_idx, ci, val)
+                c = ws.cell(r_idx, ci, _spreadsheet_safe(val))
                 c.alignment = Alignment(horizontal="right" if has_ar(str(val)) else "left", vertical="center")
             r_idx += 1
         for col_cells in ws.columns:
@@ -5826,20 +5873,22 @@ def import_journal_rows(rows):
     for rw in rows:
         if len(rw) < 5:
             continue
-        dt, desc, code, dr_s, cr_s = rw[0].strip(), rw[1].strip(), rw[2].strip(), rw[3], rw[4]
+        dt, desc, code = rw[0].strip(), rw[1].strip(), rw[2].strip()
         if dt.lower() in ("date", "التاريخ") or not code:
             continue
-        dr = parse(dr_s, 0.0) or 0.0
-        cr = parse(cr_s, 0.0) or 0.0
+        dr = parse(rw[3], 0.0) or 0.0
+        cr = parse(rw[4], 0.0) or 0.0
         if dr == 0 and cr == 0:
             continue
         grouped.setdefault((dt, desc), []).append((code, dr, cr))
-    posted = 0
-    for (dt, desc), lines in grouped.items():
-        e = validate_entry(dt, desc, lines)
-        post_entry(e)
-        posted += 1
-    return posted
+    # Validate every group before mutating BOOKS so one bad row cannot partially import.
+    pending = [validate_entry(dt, desc, lines) for (dt, desc), lines in grouped.items()]
+    first_id = BOOKS["seq"]
+    for offset, entry in enumerate(pending):
+        entry["id"] = first_id + offset
+    BOOKS["entries"].extend(pending)
+    BOOKS["seq"] = first_id + len(pending)
+    return len(pending)
 
 
 def import_debts_rows(rows):
@@ -5875,16 +5924,24 @@ def export_backup_json(app):
 
 def import_backup_json(path):
     with open(path, encoding="utf-8") as f:
-        d = json.load(f)
-    bk = d.get("books", d)
-    if not isinstance(bk, dict) or "accounts" not in bk or "entries" not in bk:
-        raise ValueError("Invalid backup file")
-    BOOKS.update(
-        accounts=bk["accounts"], entries=bk["entries"], seq=int(bk.get("seq", len(bk["entries"]) + 1)),
-        debts=bk.get("debts", []), debts_seq=int(bk.get("debts_seq", len(bk.get("debts", [])) + 1)),
-        fx_rates=bk.get("fx_rates", {}), invoices=bk.get("invoices", []),
-        inv_seq=int(bk.get("inv_seq", len(bk.get("invoices", [])) + 1)),
-    )
+        d = _validated_backup(json.load(f))
+    bk = d["books"]
+    defaults = {
+        "accounts": [], "entries": [], "debts": [], "fx_rates": {}, "invoices": [],
+        "bank_notices": [], "receipts": [],
+    }
+    restored = {key: bk.get(key, default) for key, default in defaults.items()}
+    restored.update({
+        "seq": int(bk.get("seq", len(restored["entries"]) + 1)),
+        "debts_seq": int(bk.get("debts_seq", len(restored["debts"]) + 1)),
+        "inv_seq": int(bk.get("inv_seq", len(restored["invoices"]) + 1)),
+        "bn_seq": int(bk.get("bn_seq", len(restored["bank_notices"]) + 1)),
+    })
+    BOOKS.update(restored)
+    if d.get("cur") in CURRENCIES:
+        STATE["cur"] = d["cur"]
+    if isinstance(d.get("tax_rate"), (int, float)) and 0 <= d["tax_rate"] <= 100:
+        STATE["tax_rate"] = float(d["tax_rate"])
     return len(BOOKS["entries"])
 
 
@@ -7175,19 +7232,11 @@ def write_export_zip(app):
 
 
 def restore_full_backup(app, path):
-    """Validate a backup file, make it the app's saved state, then reload it into the running app."""
+    """Validate a backup, atomically replace saved state, then reload the app."""
     with open(path, encoding="utf-8") as f:
-        d = json.load(f)
-    if not isinstance(d, dict):
-        raise ValueError("Invalid backup file")
-    if "books" not in d and "accounts" in d and "entries" in d:        # old accounting-only backup
-        d = {"books": d}
-    bk = d.get("books")
-    if not (isinstance(bk, dict) and isinstance(bk.get("accounts"), list) and isinstance(bk.get("entries"), list)):
-        raise ValueError("Invalid backup file")
-    write_full_backup(app, "before_restore")                           # safety copy of what is replaced
-    with open(app.store_path, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False)
+        d = _validated_backup(json.load(f))
+    write_full_backup(app, "before_restore")
+    _atomic_json_write(app.store_path, d)
     app.load()
     app.after_data_change(full=True)
     return len(BOOKS["entries"])

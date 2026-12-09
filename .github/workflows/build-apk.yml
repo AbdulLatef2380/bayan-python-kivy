@@ -1,10 +1,7 @@
 name: Build Android APK
 
-# Builds the release APK with Buildozer/python-for-android on every push to main
-# and on pull requests, and uploads it as a downloadable artifact. This is where
-# the real Android SDK/NDK toolchain download + compile happens (GitHub's
-# runners can reach dl.google.com / Gradle, unlike a sandboxed dev shell).
-
+# Produces a signed debug APK that can be installed directly. A production release
+# needs a private, stable signing key supplied through repository secrets.
 on:
   push:
     branches: [ main ]
@@ -22,8 +19,6 @@ on:
 
 jobs:
   build:
-    # python-for-android's bundled libffi recipe is incompatible with the
-    # newer Autoconf/libtool toolchain currently shipped on ubuntu-latest.
     runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
@@ -46,9 +41,7 @@ jobs:
           path: |
             ~/.buildozer
             .buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
-          restore-keys: |
-            buildozer-${{ runner.os }}-
+          key: buildozer-${{ runner.os }}-${{ hashFiles('buildozer.spec', 'main.py', 'p4a_hook.py', 'p4a-recipes/**', 'launcher_res/**', 'assets/**', '.github/workflows/build-apk.yml') }}
 
       - name: Install system build dependencies
         run: |
@@ -65,7 +58,8 @@ jobs:
 
       - name: Sanity-check project sources
         run: |
-          python -m py_compile main.py p4a_hook.py
+          python -m py_compile main.py p4a_hook.py tests/test_safety.py
+          python -m unittest discover -s tests -v
           python - <<'PY'
           import configparser
           c = configparser.ConfigParser()
@@ -75,36 +69,35 @@ jobs:
           print("buildozer.spec OK, title:", c.get("app", "title"))
           PY
 
-      - name: Build release APK
-        run: |
-          yes | buildozer -v android release
+      - name: Build signed debug APK
+        run: yes | buildozer -v android debug
 
-      - name: Check launcher icon aliases in APK (informational)
-        continue-on-error: true
+      - name: Verify APK signature and launcher aliases
+        id: verify_apk
+        shell: bash
         run: |
-          APK=$(find bin -type f -name "*.apk" | head -n 1)
-          if [ -z "$APK" ]; then
-            echo "Build output is not an APK (likely an AAB); skipping aapt inspection."
-            exit 0
-          fi
-          AAPT=$(find ~/.buildozer/android/platform/android-sdk/build-tools -name aapt | head -n 1)
-          echo "aapt: $AAPT"
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -c "activity-alias" || true
-          "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E "Icon(Black|Wallet|Alu|Crown|Base)" || true
-
-      - name: Locate release APK
-        id: find_apk
-        run: |
-          APK_PATH=$(find bin -type f -name "*.apk" | head -n 1)
+          set -euo pipefail
+          APK_PATH=$(find bin -type f -name '*.apk' -print -quit)
           test -n "$APK_PATH"
+          test -s "$APK_PATH"
+          SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/.buildozer/android/platform/android-sdk}}
+          APKSIGNER=$(find "$SDK/build-tools" -type f -name apksigner | sort -V | tail -n 1)
+          AAPT=$(find "$SDK/build-tools" -type f -name aapt | sort -V | tail -n 1)
+          test -x "$APKSIGNER"
+          test -x "$AAPT"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          MANIFEST=$($AAPT dump xmltree "$APK_PATH" AndroidManifest.xml)
+          for alias in IconBlack IconWallet IconAlu IconCrown IconBase; do
+            grep -q "$alias" <<< "$MANIFEST" || { echo "Missing launcher alias: $alias"; exit 1; }
+          done
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
-          echo "Built: $APK_PATH"
+          sha256sum "$APK_PATH"
 
-      - name: Upload installable APK artifact
+      - name: Upload signed installable APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bayanpro-release-apk
-          path: ${{ steps.find_apk.outputs.apk_path }}
+          name: bayanpro-signed-debug-apk
+          path: ${{ steps.verify_apk.outputs.apk_path }}
           if-no-files-found: error
 
       - name: Upload full Buildozer log on failure
