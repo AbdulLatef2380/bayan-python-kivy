@@ -16,14 +16,10 @@ class ReportLabRecipe(CompiledComponentsPythonRecipe):
     def build_arch(self, arch):
         # Host Python 3.11 no longer bundles setuptools, but ReportLab's
         # setup.py still imports it when building its Android extensions.
-        host_site_packages = subprocess.check_output(
-            [
-                self.hostpython_location,
-                "-c",
-                "import sysconfig; print(sysconfig.get_paths()['purelib'])",
-            ],
-            text=True,
-        ).strip()
+        host_site_packages = os.path.join(
+            os.path.dirname(self.hostpython_location), "Lib", "site-packages"
+        )
+        os.makedirs(host_site_packages, exist_ok=True)
         subprocess.run(
             [
                 sys.executable,
