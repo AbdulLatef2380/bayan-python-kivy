@@ -1,6 +1,7 @@
 """ReportLab recipe for Android using the maintained PyPI source."""
 import os
 import subprocess
+import sys
 
 from pythonforandroid.recipe import CompiledComponentsPythonRecipe
 from pythonforandroid.util import touch
@@ -15,8 +16,26 @@ class ReportLabRecipe(CompiledComponentsPythonRecipe):
     def build_arch(self, arch):
         # Host Python 3.11 no longer bundles setuptools, but ReportLab's
         # setup.py still imports it when building its Android extensions.
+        host_site_packages = subprocess.check_output(
+            [
+                self.hostpython_location,
+                "-c",
+                "import sysconfig; print(sysconfig.get_paths()['purelib'])",
+            ],
+            text=True,
+        ).strip()
         subprocess.run(
-            [self.hostpython_location, "-m", "pip", "install", "setuptools"],
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                "--no-deps",
+                "--target",
+                host_site_packages,
+                "setuptools",
+            ],
             check=True,
         )
         super().build_arch(arch)
