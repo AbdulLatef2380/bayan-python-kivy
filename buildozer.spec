@@ -44,6 +44,10 @@ p4a.hook = %(source.dir)s/p4a_hook.py
 # (str) Supported orientation (landscape, sensorLandscape, portrait, all)
 orientation = portrait
 
+# Pin python-for-android to a known stable release; newer development builds
+# select Python 3.14, which pyjnius 1.7.0 cannot currently build for.
+p4a.branch = v2024.01.21
+
 # (bool) Indicate if the application should be fullscreen or not
 fullscreen = 0
 
