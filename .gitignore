@@ -1,0 +1,7 @@
+.buildozer/
+bin/
+*.pyc
+__pycache__/
+exports/
+receipts/
+.DS_Store
