@@ -78,27 +78,32 @@ jobs:
         run: |
           yes | buildozer -v android release
 
-      - name: Check launcher icon aliases in the APK (informational)
+      - name: Check launcher icon aliases in APK (informational)
         continue-on-error: true
         run: |
+          APK=$(find bin -type f -name "*.apk" | head -n 1)
+          if [ -z "$APK" ]; then
+            echo "Build output is not an APK (likely an AAB); skipping aapt inspection."
+            exit 0
+          fi
           AAPT=$(find ~/.buildozer/android/platform/android-sdk/build-tools -name aapt | head -n 1)
-          APK=$(find bin -name "*.apk" | head -n 1)
           echo "aapt: $AAPT"
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -c "activity-alias" || true
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E "Icon(Black|Wallet|Alu|Crown|Base)" || true
 
-      - name: Locate built APK
-        id: find_apk
+      - name: Locate Android package
+        id: find_package
         run: |
-          APK_PATH=$(find bin -name "*.apk" | head -n 1)
-          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
-          echo "Built: $APK_PATH"
+          PACKAGE_PATH=$(find bin -type f \( -name "*.apk" -o -name "*.aab" \) | head -n 1)
+          test -n "$PACKAGE_PATH"
+          echo "package_path=$PACKAGE_PATH" >> "$GITHUB_OUTPUT"
+          echo "Built: $PACKAGE_PATH"
 
-      - name: Upload APK artifact
+      - name: Upload Android package artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bayanpro-release-apk
-          path: ${{ steps.find_apk.outputs.apk_path }}
+          name: bayanpro-release-package
+          path: ${{ steps.find_package.outputs.package_path }}
           if-no-files-found: error
 
       - name: Upload full Buildozer log on failure
