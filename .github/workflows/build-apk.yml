@@ -21,7 +21,9 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # python-for-android's bundled libffi recipe is incompatible with the
+    # newer Autoconf/libtool toolchain currently shipped on ubuntu-latest.
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
