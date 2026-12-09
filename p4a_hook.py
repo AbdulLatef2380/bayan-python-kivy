@@ -75,14 +75,40 @@ def _copy_resources(res_dir):
     return n
 
 
-def _build_manifest(text):
+def _package_name(toolchain, manifest):
+    """Resolve the Android package from p4a Gradle metadata or older manifests."""
+    for getter in (lambda: toolchain._dist.dist_dir, lambda: toolchain.ctx.dist_dir):
+        try:
+            dist_dir = getter()
+            gradle = os.path.join(dist_dir, "build.gradle")
+            if os.path.isfile(gradle):
+                with open(gradle, encoding="utf-8") as f:
+                    text = f.read()
+                match = re.search(r"\b(?:namespace|applicationId)\s+['\"]([^'\"]+)['\"]", text)
+                if match:
+                    return match.group(1)
+        except Exception:
+            pass
+    try:
+        with open(manifest, encoding="utf-8") as f:
+            text = f.read()
+        match = re.search(r'<manifest\b[^>]*?\bpackage="([^"]+)"', text, re.S)
+        if match:
+            return match.group(1)
+    except OSError:
+        pass
+    raise RuntimeError("Android package ID not found in Gradle namespace or manifest")
+
+
+def _build_manifest(text, pkg=None):
     """Return the patched manifest text, or raise."""
     if MARK in text:
         return text                                   # already patched (idempotent)
-    pkg = re.search(r'<manifest\b[^>]*?\bpackage="([^"]+)"', text, re.S)
-    if not pkg:
-        raise RuntimeError("package attribute not found")
-    pkg = pkg.group(1)
+    if pkg is None:
+        pkg_match = re.search(r'<manifest\b[^>]*?\bpackage="([^"]+)"', text, re.S)
+        if not pkg_match:
+            raise RuntimeError("package ID was not supplied")
+        pkg = pkg_match.group(1)
 
     launcher = None
     for m in re.finditer(r"<intent-filter\b[^>]*>.*?</intent-filter>", text, re.S):
@@ -132,7 +158,7 @@ def _apply(toolchain):
     manifest, res_dir = cands[0]
     with open(manifest, encoding="utf-8") as f:
         original = f.read()
-    patched = _build_manifest(original)
+    patched = _build_manifest(original, _package_name(toolchain, manifest))
     n = _copy_resources(res_dir)                       # resources first: a missing icon would break aapt
     if patched != original:
         with open(manifest, "w", encoding="utf-8") as f:

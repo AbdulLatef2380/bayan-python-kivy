@@ -58,7 +58,7 @@ jobs:
 
       - name: Sanity-check project sources
         run: |
-          python -m py_compile main.py p4a_hook.py tests/test_safety.py
+          python -m py_compile main.py p4a_hook.py tests/test_safety.py tests/test_icon_hook.py
           python -m unittest discover -s tests -v
           python - <<'PY'
           import configparser
