@@ -76,6 +76,9 @@ android.archs = arm64-v8a,armeabi-v7a
 # (bool) Use AndroidX support libraries (required by recent plyer/p4a recipes targeting API 33)
 android.enable_androidx = True
 
+# Build a directly installable APK for distribution outside Google Play.
+android.release_artifact = apk
+
 # (bool) Allow backup (Android auto-backup of app data, incl. the JSON store + exports)
 android.allow_backup = False
 

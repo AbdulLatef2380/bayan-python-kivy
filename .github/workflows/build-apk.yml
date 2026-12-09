@@ -71,6 +71,7 @@ jobs:
           c = configparser.ConfigParser()
           c.read("buildozer.spec")
           assert c.get("app", "title")
+          assert c.get("app", "android.release_artifact") == "apk"
           print("buildozer.spec OK, title:", c.get("app", "title"))
           PY
 
@@ -91,19 +92,19 @@ jobs:
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -c "activity-alias" || true
           "$AAPT" dump xmltree "$APK" AndroidManifest.xml | grep -E "Icon(Black|Wallet|Alu|Crown|Base)" || true
 
-      - name: Locate Android package
-        id: find_package
+      - name: Locate release APK
+        id: find_apk
         run: |
-          PACKAGE_PATH=$(find bin -type f \( -name "*.apk" -o -name "*.aab" \) | head -n 1)
-          test -n "$PACKAGE_PATH"
-          echo "package_path=$PACKAGE_PATH" >> "$GITHUB_OUTPUT"
-          echo "Built: $PACKAGE_PATH"
+          APK_PATH=$(find bin -type f -name "*.apk" | head -n 1)
+          test -n "$APK_PATH"
+          echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "Built: $APK_PATH"
 
-      - name: Upload Android package artifact
+      - name: Upload installable APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: bayanpro-release-package
-          path: ${{ steps.find_package.outputs.package_path }}
+          name: bayanpro-release-apk
+          path: ${{ steps.find_apk.outputs.apk_path }}
           if-no-files-found: error
 
       - name: Upload full Buildozer log on failure
