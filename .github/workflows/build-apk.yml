@@ -73,7 +73,7 @@ jobs:
 
       - name: Use PyPI source for reportlab recipe
         run: |
-          yes | buildozer android update
+          yes | buildozer -v android release || true
           python - <<'PY'
           from pathlib import Path
 
