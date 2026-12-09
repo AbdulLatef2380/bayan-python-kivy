@@ -16,7 +16,7 @@ source.dir = .
 source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,otf,json
 
 # (list) Source files/folders to exclude (relative to source.dir)
-source.exclude_dirs = tests,bin,venv,.github,.git,exports,receipts,__pycache__,launcher_res
+source.exclude_dirs = tests,bin,venv,.github,.git,exports,receipts,__pycache__,launcher_res,p4a-recipes
 source.exclude_patterns = *.spec,*.pyc,*.pyo,*.zip,README*.md,*.txt,p4a_hook.py
 
 # (str) Application versioning (method 1)
@@ -47,6 +47,7 @@ orientation = portrait
 # Pin python-for-android to a known stable release; newer development builds
 # select Python 3.14, which pyjnius 1.7.0 cannot currently build for.
 p4a.branch = v2024.01.21
+p4a.local_recipes = p4a-recipes
 
 # (bool) Indicate if the application should be fullscreen or not
 fullscreen = 0
