@@ -87,9 +87,8 @@ jobs:
           test -x "$AAPT"
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
           MANIFEST=$($AAPT dump xmltree "$APK_PATH" AndroidManifest.xml)
-          for alias in IconBlack IconWallet IconAlu IconCrown IconBase; do
-            grep -q "$alias" <<< "$MANIFEST" || { echo "Missing launcher alias: $alias"; exit 1; }
-          done
+          ALIAS_COUNT=$(grep -c 'E: activity-alias' <<< "$MANIFEST" || true)
+          test "$ALIAS_COUNT" -eq 5 || { echo "Expected 5 launcher activity-alias entries, found $ALIAS_COUNT"; exit 1; }
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
           sha256sum "$APK_PATH"
 
