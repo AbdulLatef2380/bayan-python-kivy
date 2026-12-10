@@ -66,7 +66,9 @@ jobs:
           c.read("buildozer.spec")
           assert c.get("app", "title")
           assert c.get("app", "android.release_artifact") == "apk"
-          print("buildozer.spec OK, title:", c.get("app", "title"))
+          assert c.getint("app", "android.api") == 36
+          assert c.getint("app", "android.minapi") == 21
+          print("buildozer.spec OK; target API 36, minimum API 21")
           PY
 
       - name: Build signed debug APK
@@ -87,6 +89,9 @@ jobs:
           test -x "$AAPT"
           "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
           MANIFEST=$($AAPT dump xmltree "$APK_PATH" AndroidManifest.xml)
+          BADGING=$($AAPT dump badging "$APK_PATH")
+          grep -q "^sdkVersion:'21'$" <<< "$BADGING" || { echo "APK minimum SDK is not 21"; exit 1; }
+          grep -q "^targetSdkVersion:'36'$" <<< "$BADGING" || { echo "APK target SDK is not 36"; exit 1; }
           ALIAS_COUNT=$(grep -c 'E: activity-alias' <<< "$MANIFEST" || true)
           test "$ALIAS_COUNT" -eq 5 || { echo "Expected 5 launcher activity-alias entries, found $ALIAS_COUNT"; exit 1; }
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"

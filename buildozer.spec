@@ -66,7 +66,7 @@ fullscreen = 0
 android.permissions = INTERNET,VIBRATE,CAMERA,READ_EXTERNAL_STORAGE,READ_MEDIA_IMAGES
 
 # (int) Target Android API, minimum API and NDK
-android.api = 33
+android.api = 36
 android.minapi = 21
 android.ndk = 25b
 
