@@ -20,7 +20,7 @@ source.exclude_dirs = tests,bin,venv,.github,.git,exports,receipts,__pycache__,l
 source.exclude_patterns = *.spec,*.pyc,*.pyo,*.zip,README*.md,*.txt,p4a_hook.py
 
 # (str) Application versioning (method 1)
-version = 3.9.0
+version = 3.9.1
 
 # (list) Application requirements
 # kivy/python3 pinned for a reproducible build.

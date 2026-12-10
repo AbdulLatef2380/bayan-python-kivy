@@ -66,9 +66,10 @@ jobs:
           c.read("buildozer.spec")
           assert c.get("app", "title")
           assert c.get("app", "android.release_artifact") == "apk"
+          assert c.get("app", "version") == "3.9.1"
           assert c.getint("app", "android.api") == 36
           assert c.getint("app", "android.minapi") == 21
-          print("buildozer.spec OK; target API 36, minimum API 21")
+          print("buildozer.spec OK; version 3.9.1, target API 36, minimum API 21")
           PY
 
       - name: Build signed debug APK
